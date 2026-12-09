@@ -1,0 +1,55 @@
+# tui-downloader configuration
+# Default location: ~/.config/tui-downloader/config.toml (XDG aware)
+# Every option is documented in docs/configuration.md.
+
+[general]
+download_directory = "~/Downloads"
+temporary_directory = "~/.cache/tui-downloader"
+max_concurrent_downloads = 3
+theme = "mocha"                  # "default" | "mocha"
+show_notifications = true
+resume_queue_on_start = true     # re-queue interrupted downloads (.part continuation)
+history_limit = 500
+log_level = "info"               # error | warn | info | debug | trace
+
+[providers.yt_dlp]
+enabled = true
+executable = "yt-dlp"            # name on $PATH or absolute path (Nix store paths OK)
+ffmpeg_executable = "ffmpeg"
+ignore_config = true             # ignore the user's global yt-dlp.conf for determinism
+
+[providers.yt_dlp.video]
+default_quality = "bestvideo"
+preferred_codec = "av1"          # av1 | vp9 | h264 | h265 | "" for no preference
+preferred_container = "mkv"      # auto | mkv | mp4 | webm
+
+[providers.yt_dlp.audio]
+default_quality = "bestaudio"
+preferred_codec = "opus"
+extract_audio = false
+audio_format = "opus"            # mp3 | opus | m4a | flac | wav | vorbis | aac
+audio_quality = "0"
+
+[providers.yt_dlp.download]
+embed_metadata = true
+embed_thumbnail = true
+embed_chapters = true
+embed_subtitles = false
+write_subtitles = false
+write_auto_subtitles = false
+subtitles_languages = ["en"]
+download_playlist = true
+retries = 10
+fragment_retries = 10
+concurrent_fragments = 4
+# rate_limit = "5M"
+# cookies_file = "~/.config/tui-downloader/cookies.txt"
+# cookies_from_browser = "brave"
+# proxy = "socks5://127.0.0.1:1080"
+# sponsorblock_remove = ["sponsor", "selfpromo"]
+
+[providers.yt_dlp.output]
+filename_template = "%(title)s.%(ext)s"
+
+[ui]
+confirm_before_download = true

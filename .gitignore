@@ -1,0 +1,7 @@
+/target
+/result
+/result-*
+*.log
+.direnv/
+.envrc
+# Cargo.lock and flake.lock ARE committed (binary crate + flake app).

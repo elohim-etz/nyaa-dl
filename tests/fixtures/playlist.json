@@ -1,0 +1,12 @@
+{
+  "_type": "playlist",
+  "id": "PL123",
+  "title": "Example Playlist",
+  "uploader": "Example Channel",
+  "webpage_url": "https://example.com/playlist?list=PL123",
+  "entries": [
+    {"id": "v1", "title": "First", "duration": 60.0, "url": "https://example.com/watch?v=v1"},
+    {"id": "v2", "title": "Second", "duration": 120.0},
+    {"id": "v3", "title": "Third"}
+  ]
+}

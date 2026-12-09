@@ -1,0 +1,20 @@
+{
+  "id": "abc123",
+  "title": "Example Video",
+  "uploader": "Example Channel",
+  "duration": 754.0,
+  "upload_date": "20240115",
+  "description": "An example video used for offline tests.",
+  "webpage_url": "https://example.com/watch?v=abc123",
+  "thumbnail": "https://example.com/thumb.jpg",
+  "extractor_key": "Generic",
+  "formats": [
+    {"format_id": "140", "ext": "m4a", "acodec": "mp4a.40.2", "vcodec": "none", "abr": 128.0, "tbr": 128.0, "filesize": 12000000, "protocol": "https", "language": "en"},
+    {"format_id": "251", "ext": "webm", "acodec": "opus", "vcodec": "none", "abr": 160.0, "tbr": 160.0, "filesize": 15000000, "protocol": "https"},
+    {"format_id": "399", "ext": "mp4", "vcodec": "av01.0.08M.08", "acodec": "none", "width": 1920, "height": 1080, "fps": 30.0, "tbr": 2500.0, "filesize_approx": 230000000, "protocol": "https", "dynamic_range": "SDR"},
+    {"format_id": "313", "ext": "webm", "vcodec": "vp9", "acodec": "none", "width": 2560, "height": 1440, "fps": 30.0, "tbr": 9000.0, "filesize_approx": 800000000, "protocol": "https"},
+    {"format_id": "18", "ext": "mp4", "vcodec": "avc1.42001E", "acodec": "mp4a.40.2", "width": 640, "height": 360, "fps": 30.0, "tbr": 500.0, "filesize": 45000000, "protocol": "https", "format_note": "360p"}
+  ],
+  "subtitles": {"en": [{"ext": "vtt", "url": "https://example.com/en.vtt"}]},
+  "automatic_captions": {"en": [{"ext": "vtt", "url": "https://example.com/auto.vtt"}], "de": []}
+}

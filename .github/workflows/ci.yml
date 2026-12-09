@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  nix-build-and-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@v16
+
+      - name: Nix cache
+        uses: DeterminateSystems/magic-nix-cache-action@v8
+
+      - name: Ensure Cargo.lock exists
+        run: |
+          if [ ! -f Cargo.lock ]; then
+            nix develop -c cargo generate-lockfile
+          fi
+          git add -f Cargo.lock flake.lock 2>/dev/null || git add -f Cargo.lock
+
+      - name: Build in Nix (same environment NixOS users get)
+        run: nix build .#tui-downloader --print-build-logs
+
+      - name: Smoke test the wrapped binary
+        run: nix run .# -- --version
+
+      - name: Normalize formatting (CI workspace only)
+        run: nix develop -c cargo fmt --all
+
+      - name: Clippy auto-fix (CI workspace only)
+        run: nix develop -c cargo clippy --fix --allow-dirty --allow-staged --all-targets
+
+      - name: Clippy (deny warnings)
+        run: nix develop -c cargo clippy --all-targets -- -D warnings
+
+      - name: Tests (offline)
+        run: nix develop -c cargo test --all
+
+      - name: Flake check
+        run: nix flake check --print-build-logs
+
+  static-binary:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust toolchain (musl)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl
+
+      - name: musl tools
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+
+      - name: Ensure Cargo.lock
+        run: test -f Cargo.lock || cargo generate-lockfile
+
+      - name: Build static binary (runs unpatched on NixOS and any Linux)
+        run: cargo build --release --target x86_64-unknown-linux-musl
+
+      - name: Upload binary artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tui-downloader-linux-x86_64-static
+          path: target/x86_64-unknown-linux-musl/release/tui-downloader
+          retention-days: 30
+          if-no-files-found: error

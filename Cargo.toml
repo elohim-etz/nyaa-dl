@@ -1,0 +1,42 @@
+[package]
+name = "tui-downloader"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+license = "MIT"
+description = "A multi-source, keyboard-driven TUI download manager (yt-dlp is the first provider)"
+readme = "README.md"
+
+[lib]
+name = "tui_downloader"
+path = "src/lib.rs"
+
+[[bin]]
+name = "tui-downloader"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+async-trait = "0.1"
+clap = { version = "4", features = ["derive"] }
+crossterm = "0.28"
+dirs = "6"
+libc = "0.2"
+ratatui = { version = "0.29", default-features = false, features = ["crossterm"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = [
+  "rt-multi-thread", "macros", "process", "sync", "time", "io-util", "signal", "fs",
+] }
+toml = "0.8"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
