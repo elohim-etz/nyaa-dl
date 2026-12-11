@@ -395,6 +395,7 @@ impl App {
         let url2 = url.clone();
         self.extracting = Some(url.clone());
         self.notify(Level::Info, format!("extracting metadata for {url}"));
+        self.url_input.clear();
         tokio::spawn(async move {
             let result = async {
                 let p = match &explicit {
