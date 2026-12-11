@@ -2,7 +2,7 @@
 
 use tokio::sync::mpsc;
 
-use crate::core::models::{DownloadId, DownloadRecord, ProgressInfo};
+use crate::core::models::{DownloadId, DownloadPreferences, DownloadRecord, ProgressInfo};
 
 /// What a provider reports while a download runs.
 #[derive(Clone, Debug)]
@@ -95,5 +95,6 @@ pub enum ManagerEvent {
     Updated(Box<DownloadRecord>),
     Removed(DownloadId),
     Warning(String),
+    PreferencesUpdated(Box<DownloadPreferences>),
     ShutdownComplete,
 }

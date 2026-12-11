@@ -18,7 +18,8 @@ use crate::config::Config;
 use crate::core::errors::{CoreError, Result};
 use crate::core::events::ManagerEvent;
 use crate::core::models::{
-    DownloadId, DownloadRecord, DownloadRequest, DownloadState, FormatSelection, MediaMetadata,
+    DownloadId, DownloadPreferences, DownloadRecord, DownloadRequest, DownloadState,
+    FormatSelection, MediaMetadata,
 };
 use crate::downloads::manager::{spawn_manager, ManagerCommand, ManagerHandle};
 use crate::providers::ProviderRegistry;
@@ -217,6 +218,7 @@ pub struct App {
     pub quit_at: Option<Instant>,
     pub app_tx: mpsc::UnboundedSender<AppEvent>,
     pub pending_open: Option<DownloadId>,
+    pub last_download_prefs: Option<DownloadPreferences>,
 }
 
 impl App {
@@ -359,7 +361,8 @@ impl App {
             .metadata
             .as_ref()
             .ok_or_else(|| CoreError::Extraction("no metadata loaded".into()))?;
-        Ok(DownloadRequest {
+
+        let mut req = DownloadRequest {
             url: self.metadata_url.clone(),
             provider: Some(p.name().to_string()),
             title_hint: Some(m.title.clone()),
@@ -367,7 +370,13 @@ impl App {
             output_dir: self.cfg.general.download_directory.clone(),
             filename_template: p.default_filename_template(),
             options: p.default_options(),
-        })
+        };
+
+        if let Some(prefs) = &self.last_download_prefs {
+            prefs.apply_to_request(&mut req);
+        }
+
+        Ok(req)
     }
 
     pub fn submit_url(&mut self) {
@@ -422,6 +431,30 @@ impl App {
                 self.sel_video = None;
                 self.sel_audio = None;
                 self.custom_expr = None;
+
+                if let Some(prefs) = &self.last_download_prefs {
+                    match &prefs.selection {
+                        FormatSelection::Combined { video, audio } => {
+                            self.sel_video = Some(video.clone());
+                            self.sel_audio = Some(audio.clone());
+                        }
+                        FormatSelection::Exact(id) => {
+                            if let Some(m) = &self.metadata {
+                                if let Some(fmt) = m.formats.iter().find(|f| f.format_id == *id) {
+                                    if fmt.has_video() {
+                                        self.sel_video = Some(id.clone());
+                                    } else if fmt.has_audio() {
+                                        self.sel_audio = Some(id.clone());
+                                    }
+                                }
+                            }
+                        }
+                        FormatSelection::Custom(expr) => {
+                            self.custom_expr = Some(expr.clone());
+                        }
+                        FormatSelection::Best | FormatSelection::BestAudio => {}
+                    }
+                }
                 self.format_filter.clear();
                 self.options_form = None;
                 match self.new_request() {
@@ -517,6 +550,12 @@ impl App {
     }
 
     pub fn do_start(&mut self, req: DownloadRequest) {
+        let prefs = DownloadPreferences::from_request(&req);
+
+        self.manager.send(ManagerCommand::RememberPreferences(Box::new(prefs.clone())));
+
+        self.last_download_prefs = Some(prefs);
+
         self.manager.send(ManagerCommand::Enqueue(Box::new(req)));
         self.notify(Level::Success, "download queued");
         self.options_form = None;
@@ -561,7 +600,8 @@ impl App {
     pub fn goto(&mut self, screen: Screen) {
         self.screen = screen;
         if screen == Screen::Settings && self.settings_form.is_none() {
-            self.settings_form = Some(forms::build_settings(&self.cfg));
+            self.settings_form =
+                Some(forms::build_settings(&self.cfg, self.last_download_prefs.as_ref()));
         }
     }
 
@@ -584,6 +624,16 @@ impl App {
                 return;
             }
         };
+        let mut prefs = self.last_download_prefs.clone().unwrap_or_else(|| DownloadPreferences {
+            selection: FormatSelection::Best,
+            output_dir: cfg.general.download_directory.clone(),
+            filename_template: self.cfg.providers.yt_dlp.output.filename_template.clone(),
+            options: crate::core::models::DownloadOptions::default(),
+        });
+
+        prefs.output_dir = cfg.general.download_directory.clone();
+        self.manager.send(ManagerCommand::RememberPreferences(Box::new(prefs.clone())));
+        self.last_download_prefs = Some(prefs);
         match cfg.save(&self.cfg_path, self.cfg_raw.as_ref()).await {
             Ok(merged) => {
                 self.apply_config(cfg, Some(merged));
@@ -621,7 +671,8 @@ impl App {
         self.providers = registry;
         self.cfg = cfg;
         self.cfg_raw = raw;
-        self.settings_form = Some(forms::build_settings(&self.cfg));
+        self.settings_form =
+            Some(forms::build_settings(&self.cfg, self.last_download_prefs.as_ref()));
     }
 
     pub fn on_manager_event(&mut self, ev: ManagerEvent) {
@@ -658,6 +709,9 @@ impl App {
                 }
             }
             ManagerEvent::Warning(w) => self.notify(Level::Warn, w),
+            ManagerEvent::PreferencesUpdated(prefs) => {
+                self.last_download_prefs = Some(*prefs);
+            }
             ManagerEvent::ShutdownComplete => self.should_quit = true,
         }
     }
@@ -702,15 +756,25 @@ pub async fn run(
         .iter()
         .filter_map(|p| p.availability().err().map(|e| e.to_string()))
         .collect();
-    let storage = Arc::new(JsonStore::new(JsonStore::default_path()));
+    let storage: Arc<dyn crate::storage::Storage> =
+        Arc::new(JsonStore::new(JsonStore::default_path()));
     let (manager, mut mgr_rx) = spawn_manager(
         providers.clone(),
-        storage,
+        storage.clone(),
         cfg.general.max_concurrent_downloads,
         cfg.general.resume_queue_on_start,
         cfg.general.history_limit,
     );
     let (app_tx, mut app_rx) = mpsc::unbounded_channel::<AppEvent>();
+
+    // Load sticky prefs ONCE, before constructing App.
+    let initial_prefs = match storage.load_preferences().await {
+        Ok(prefs) => prefs,
+        Err(e) => {
+            tracing::warn!(error = %e, "failed to load last download preferences");
+            None
+        }
+    };
 
     // Terminal input thread (crossterm read() is blocking; keep it off the runtime).
     let term_tx = app_tx.clone();
@@ -798,6 +862,7 @@ pub async fn run(
         quit_at: None,
         app_tx,
         pending_open: None,
+        last_download_prefs: initial_prefs,
     };
     for w in app.provider_warnings.clone() {
         app.notify(Level::Warn, w);

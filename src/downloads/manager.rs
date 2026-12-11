@@ -14,7 +14,9 @@ use crate::core::events::{
     control_channel, ControlHandle, ControlSignal, DownloadControl, DownloadEvent, EventKind,
     ManagerEvent, ProgressSender,
 };
-use crate::core::models::{DownloadId, DownloadRecord, DownloadRequest, DownloadState};
+use crate::core::models::{
+    DownloadId, DownloadPreferences, DownloadRecord, DownloadRequest, DownloadState,
+};
 use crate::providers::traits::DownloadProvider;
 use crate::providers::ProviderRegistry;
 use crate::storage::Storage;
@@ -22,6 +24,7 @@ use crate::utils;
 
 pub enum ManagerCommand {
     Enqueue(Box<DownloadRequest>),
+    RememberPreferences(Box<DownloadPreferences>),
     Cancel(DownloadId),
     Pause(DownloadId),
     Resume(DownloadId),
@@ -264,6 +267,16 @@ impl Manager {
                 self.pending.push_back(id);
                 self.persist().await;
                 self.notify(id);
+            }
+            ManagerCommand::RememberPreferences(prefs) => {
+                let prefs = *prefs;
+                if let Err(e) = self.storage.save_preferences(&prefs).await {
+                    tracing::error!(error = %e, "failed to persist download preferences");
+                    let _ = self
+                        .app_tx
+                        .send(ManagerEvent::Warning(format!("preferences save failed: {e}")));
+                }
+                let _ = self.app_tx.send(ManagerEvent::PreferencesUpdated(Box::new(prefs)));
             }
             ManagerCommand::Cancel(id) => {
                 if let Some(t) = self.tasks.get(&id) {

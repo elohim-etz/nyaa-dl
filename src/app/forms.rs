@@ -225,10 +225,19 @@ pub fn parse_options(form: &Form, base: &DownloadRequest) -> Result<DownloadRequ
     Ok(req)
 }
 
-pub fn build_settings(cfg: &Config) -> Form {
+pub fn build_settings(
+    cfg: &Config,
+    last_prefs: Option<&crate::core::models::DownloadPreferences>,
+) -> Form {
     let g = &cfg.general;
     let fields = vec![
-        text("download_directory", "Download directory", g.download_directory.clone()),
+        text(
+            "download_directory",
+            "Download directory",
+            last_prefs
+                .map(|p| p.output_dir.clone())
+                .unwrap_or_else(|| g.download_directory.clone()),
+        ),
         text("max_concurrent", "Max concurrent downloads", g.max_concurrent_downloads.to_string()),
         Field {
             key: "theme",
@@ -330,7 +339,7 @@ mod tests {
     #[test]
     fn settings_roundtrip() {
         let cfg = Config::default();
-        let mut form = build_settings(&cfg);
+        let mut form = build_settings(&cfg, None);
         form.set_value("max_concurrent", "6".into());
         form.set_value("theme", "mocha".into());
         let parsed = parse_settings(&form, &cfg).unwrap();

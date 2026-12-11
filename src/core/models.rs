@@ -180,6 +180,39 @@ impl Default for DownloadOptions {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct DownloadPreferences {
+    pub selection: FormatSelection,
+    pub output_dir: String,
+    pub filename_template: String,
+    pub options: DownloadOptions,
+}
+
+impl DownloadPreferences {
+    pub fn from_request(req: &DownloadRequest) -> Self {
+        Self {
+            selection: req.selection.clone(),
+            output_dir: req.output_dir.clone(),
+            filename_template: req.filename_template.clone(),
+            options: req.options.clone(),
+        }
+    }
+
+    pub fn apply_to_request(&self, req: &mut DownloadRequest) {
+        req.selection = self.selection.clone();
+        req.output_dir = self.output_dir.clone();
+        req.filename_template = self.filename_template.clone();
+
+        let mut options = self.options.clone();
+
+        // Playlist item selection is usually URL-specific.
+        // Do not accidentally apply "1-5,8" from the previous playlist to every future URL.
+        options.playlist_items = None;
+
+        req.options = options;
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct DownloadRequest {
     pub url: String,
     pub provider: Option<String>,
@@ -335,5 +368,42 @@ mod tests {
         assert!(DownloadState::Downloading.is_active());
         assert!(!DownloadState::Pending.is_terminal());
         assert!(!DownloadState::Failed.is_active());
+    }
+
+    #[test]
+    fn preferences_apply_but_clear_playlist_items() {
+        let req = DownloadRequest {
+            url: "https://example.com/old".into(),
+            provider: Some("yt-dlp".into()),
+            title_hint: Some("old".into()),
+            selection: FormatSelection::Custom("bv[height<=1080]+ba/b".into()),
+            output_dir: "~/Videos".into(),
+            filename_template: "%(title)s [%(id)s].%(ext)s".into(),
+            options: DownloadOptions {
+                merge_container: Some("mp4".into()),
+                playlist_items: Some("1-5".into()),
+                ..Default::default()
+            },
+        };
+
+        let prefs = DownloadPreferences::from_request(&req);
+
+        let mut next = DownloadRequest {
+            url: "https://example.com/new".into(),
+            provider: Some("yt-dlp".into()),
+            title_hint: Some("new".into()),
+            selection: FormatSelection::Best,
+            output_dir: "~/Downloads".into(),
+            filename_template: "%(title)s.%(ext)s".into(),
+            options: DownloadOptions::default(),
+        };
+
+        prefs.apply_to_request(&mut next);
+
+        assert_eq!(next.output_dir, "~/Videos");
+        assert_eq!(next.filename_template, "%(title)s [%(id)s].%(ext)s");
+        assert_eq!(next.options.merge_container.as_deref(), Some("mp4"));
+        assert_eq!(next.options.playlist_items, None);
+        assert_eq!(next.selection.expression(), "bv[height<=1080]+ba/b");
     }
 }

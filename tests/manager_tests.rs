@@ -277,3 +277,23 @@ async fn corrupt_state_does_not_crash() {
     assert!(loaded.is_empty());
     assert!(path.with_extension("json.corrupt").exists());
 }
+
+#[tokio::test]
+async fn preferences_roundtrip() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = JsonStore::new(dir.path().join("state.json"));
+
+    let prefs = tui_downloader::core::models::DownloadPreferences {
+        selection: FormatSelection::Custom("bestvideo[height<=1080]+bestaudio/best".into()),
+        output_dir: "~/Videos".into(),
+        filename_template: "%(title)s.%(ext)s".into(),
+        options: DownloadOptions { merge_container: Some("mkv".into()), ..Default::default() },
+    };
+
+    store.save_preferences(&prefs).await.unwrap();
+    let loaded = store.load_preferences().await.unwrap().unwrap();
+
+    assert_eq!(loaded.output_dir, "~/Videos");
+    assert_eq!(loaded.selection.expression(), prefs.selection.expression());
+    assert_eq!(loaded.options.merge_container.as_deref(), Some("mkv"));
+}
